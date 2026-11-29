@@ -1,4 +1,5 @@
 import { styled } from '@linaria/react';
+import { Link } from 'react-router-dom';
 import themeVars from 'views/styles/theme-vars';
 
 export const DropDownWrapper = styled.div`
@@ -37,7 +38,8 @@ export const OptionMenu = styled.div`
   top: calc(100% + 10px);
   background-color: ${themeVars.navBg};
   min-width: 180px;
-  max-height: 80vh;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 80px);
   overflow-y: auto;
   z-index: 1000;
   border-radius: 12px;
@@ -47,6 +49,29 @@ export const OptionMenu = styled.div`
 
   &:focus {
     outline: none;
+  }
+`;
+
+export const ShortcutLink = styled(Link)`
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 16px;
+  border-bottom: 1px solid ${themeVars.navBorderColor};
+  background-color: ${themeVars.navBg};
+  color: ${themeVars.text};
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    background-color: ${themeVars.sideBarHoverColor};
   }
 `;
 

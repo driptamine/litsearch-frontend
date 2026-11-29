@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
+import { Link } from 'react-router-dom';
+import { LuShieldCheck } from 'react-icons/lu';
 import debounce from 'lodash/debounce';
 
 import { styled } from '@linaria/react';
@@ -12,6 +14,8 @@ import litLightLogo from 'views/assets/viewsLogos/purple-views-logo.png';
 import { fetchQuerySearch } from 'core/actions';
 import { selectors } from 'core/reducers/index';
 import useDetectMobile from 'core/hooks/useDetectMobile';
+import useSelectAuthUser from 'core/hooks/useSelectAuthUser';
+import canManageUsernames from 'core/utils/canManageUsernames';
 // import "./App.css";
 import Autocomplete from './Autocomplete';
 
@@ -43,6 +47,7 @@ const months = [
 function SearchApp() {
   const dispatch = useDispatch();
   const isMobile = useDetectMobile();
+  const { authUser, isSignedIn } = useSelectAuthUser();
   const [value, setValue] = useState('')
   const [searchValue, setSearchValue] = useState("");
   const [cursorPosition, setCursorPosition] = useState('');
@@ -115,6 +120,12 @@ function SearchApp() {
         <SearchButton>Lit Search</SearchButton>
         <SearchButton>I'm Feeling Lit</SearchButton>
       </ButtonsSection>
+      {isSignedIn && canManageUsernames(authUser) && (
+        <AdminShortcut to="/admin/usernames">
+          <LuShieldCheck size={16} aria-hidden="true" />
+          Reserved usernames
+        </AdminShortcut>
+      )}
     </SearchContainer>
   )
 }
@@ -205,6 +216,23 @@ const ButtonsSection = styled.div`
   margin-top: 25px;
   display: flex;
   gap: 12px;
+`;
+
+const AdminShortcut = styled(Link)`
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: ${themeVars.text};
+  font-size: 14px;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    background-color: ${themeVars.sideBarHoverColor};
+  }
 `;
 
 const SearchButton = styled.button`

@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useDispatch } from 'react-redux';
+import { LuShieldCheck } from 'react-icons/lu';
 import {
   DropDownWrapper,
   DropDownButton,
@@ -10,7 +11,8 @@ import {
   OptionRow,
   SvgTest,
   Label,
-  Divider
+  Divider,
+  ShortcutLink,
 } from './DropDownNew.styles';
 import SubMenu from './SubMenu';
 import { styled } from '@linaria/react';
@@ -20,12 +22,26 @@ import { fetchLogout } from 'core/actions';
 const ReDropDownButton = styled(DropDownButton)`
   cursor: pointer;
 `;
-function DropDownNew({ defaultText = "", options = [], accounts = [], activeAccountId, onOptionClick, onAccountSwitch, changeOptionName, className }) {
+
+type AccountID = string | number;
+
+type AccountMenuProps = {
+  defaultText?: React.ReactNode;
+  options?: string[];
+  accounts?: { id: AccountID; username?: string; email?: string }[];
+  activeAccountId?: AccountID | null;
+  onOptionClick?: (option: string) => void;
+  onAccountSwitch?: (accountId: AccountID) => void;
+  className?: string;
+  shortcut?: { to: string; label: string };
+};
+
+function DropDownNew({ defaultText, options = [], accounts = [], activeAccountId, onOptionClick, onAccountSwitch, className, shortcut }: AccountMenuProps) {
   const dispatch = useDispatch();
 
   const [actionDropDown, setActionDropDown] = useState(false);
   const [showAccounts, setShowAccounts] = useState(false);
-  const dropdownEl = useRef(null);
+  const dropdownEl = useRef<HTMLDivElement>(null);
   const [mainDefaultText, setMainDefaultText] = useState(defaultText);
 
   const dropdown = () => {
@@ -33,7 +49,7 @@ function DropDownNew({ defaultText = "", options = [], accounts = [], activeAcco
     setShowAccounts(false);
   };
 
-  const handleClickClose = (event) => {
+  const handleClickClose = (event: MouseEvent) => {
     const path = event.composedPath();
 
     let isClickInside = path.find((element) => element === dropdownEl.current);
@@ -46,7 +62,7 @@ function DropDownNew({ defaultText = "", options = [], accounts = [], activeAcco
     }
   };
 
-  const handleOptionClick = (option) => {
+  const handleOptionClick = (option: string) => {
     if (option === 'Switch Accounts') {
       setShowAccounts(true);
     } else {
@@ -57,7 +73,7 @@ function DropDownNew({ defaultText = "", options = [], accounts = [], activeAcco
     }
   };
 
-  const handleAccountClick = (accountId) => {
+  const handleAccountClick = (accountId: AccountID) => {
     if (onAccountSwitch) {
       onAccountSwitch(accountId);
     }
@@ -91,6 +107,19 @@ function DropDownNew({ defaultText = "", options = [], accounts = [], activeAcco
 
         {actionDropDown && (
           <OptionMenu role="menu">
+            {shortcut && (
+              <ShortcutLink
+                to={shortcut.to}
+                role="menuitem"
+                onClick={() => {
+                  setActionDropDown(false);
+                  setShowAccounts(false);
+                }}
+              >
+                <LuShieldCheck size={16} aria-hidden="true" />
+                {shortcut.label}
+              </ShortcutLink>
+            )}
             {!showAccounts ? (
               <>
                 {options.map((option, key) => (

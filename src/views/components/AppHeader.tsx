@@ -33,6 +33,7 @@ import { useThemeMode } from 'views/components/Toggle/useThemeMode'
 import { TwitchContext } from 'views/pages/Auth/twitch/useToken';
 import useDetectMobile from 'core/hooks/useDetectMobile';
 import useSelectAuthUser from 'core/hooks/useSelectAuthUser';
+import canManageUsernames from 'core/utils/canManageUsernames';
 import themeVars from 'views/styles/theme-vars';
 
 const AppHeader = React.forwardRef((props, ref) => {
@@ -229,7 +230,13 @@ const AppHeader = React.forwardRef((props, ref) => {
 
         {authed || oauthed ? (
           <DropDownNew
-            options={['Profile', 'Switch Accounts', 'Liked', 'Watchlist', 'Ratings', 'Import Watchlist', 'Import Ratings', 'Credits', 'Settings']}
+            options={[
+              'Profile', 'Switch Accounts', 'Liked', 'Watchlist', 'Ratings',
+              'Import Watchlist', 'Import Ratings', 'Credits', 'Settings',
+            ]}
+            shortcut={isSignedIn && canManageUsernames(authUser)
+              ? { to: '/admin/usernames', label: 'Reserved usernames' }
+              : undefined}
             defaultText={renderHeaderUser()}
             accounts={user.accounts || []}
             activeAccountId={user.activeAccountId}

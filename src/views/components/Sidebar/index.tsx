@@ -14,6 +14,7 @@ import { useNotifications } from 'core/context/NotificationContext';
 import { LITLOOP_API_URL } from 'core/constants/urls';
 import { authHeader } from 'core/api/rest-helper';
 import useSelectAuthUser from 'core/hooks/useSelectAuthUser';
+import canManageUsernames from 'core/utils/canManageUsernames';
 import ModalLink from 'views/components/ModalLink';
 import './sidebar.css';
 
@@ -91,10 +92,7 @@ const Sidebar = ({ mobile = false, drawerOpen = false, onDismiss }) => {
   const compact = !mobile && !expanded;
   const username = authUser?.username || authUser?.user?.username || authUser?.user__username;
   const profile = username && isSignedIn ? `/${encodeURIComponent(username)}` : null;
-  const isUsernameAdmin = isSignedIn && (
-    authUser?.is_superuser || authUser?.is_staff ||
-    String(username || '').toLowerCase() === 'drip'
-  );
+  const isUsernameAdmin = isSignedIn && canManageUsernames(authUser);
   const adminLinks = [
     { id: 'AdminUsernames', to: '/admin/usernames', label: 'Usernames', icon: LuShieldCheck },
   ];
