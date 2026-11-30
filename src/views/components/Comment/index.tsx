@@ -1,8 +1,13 @@
 import React, { useState, useRef, useLayoutEffect, type FormEvent, type ReactNode } from 'react';
 import { styled } from '@linaria/react';
 
-const ShowReplies = ({ show, label, onClick }: { show: boolean; label: string; onClick?: () => void }) => (
-  <ShowRepliesWrap type="button" aria-label={label} aria-expanded={show} onClick={onClick}>
+const ShowReplies = ({ show, label, buttonRef, onClick }: {
+  show: boolean;
+  label: string;
+  buttonRef: React.Ref<HTMLButtonElement>;
+  onClick?: () => void;
+}) => (
+  <ShowRepliesWrap ref={buttonRef} type="button" aria-label={label} aria-expanded={show} onClick={onClick}>
     <ShowRepliesIcon>{show ? '−' : '+'}</ShowRepliesIcon>
   </ShowRepliesWrap>
 );
@@ -57,8 +62,10 @@ const Comment = ({
   const [vote, setVote] = useState(0);
 
   const commentRef = useRef<HTMLDivElement>(null);
+  const commentBodyRef = useRef<HTMLDivElement>(null);
   const threadlineRef = useRef<HTMLDivElement>(null);
   const nestedRef = useRef<HTMLDivElement>(null);
+  const repliesToggleRef = useRef<HTMLButtonElement>(null);
   const collapsePosition = useRef<{ container: Element; top: number } | null>(null);
   const hasReplies = Boolean(children || comment.replies?.length);
   const showReplies = replies === 'open';
@@ -67,22 +74,26 @@ const Comment = ({
     const line = threadlineRef.current;
     if (!line) return;
     const nested = nestedRef.current;
-    function resizeLine() {
-      if (!line) return;
+    const closedToggle = (collapsed || !showReplies) ? repliesToggleRef.current : null;
+    const resizeLine = () => {
       const replies = nested?.querySelectorAll(':scope > [data-thread-comment]');
       const last = replies?.item(replies.length - 1);
-      if (!last) {
+      const end = last ?? closedToggle;
+      if (!end) {
         line.style.flex = '';
         line.style.height = '';
         return;
       }
+      const bounds = end.getBoundingClientRect();
+      const bottom = last ? bounds.top : bounds.top + bounds.height / 2;
       line.style.flex = '0 0 auto';
-      line.style.height = `${Math.max(last.getBoundingClientRect().top - line.getBoundingClientRect().top, 0)}px`;
-    }
+      line.style.height = `${Math.max(bottom - line.getBoundingClientRect().top, 0)}px`;
+    };
     resizeLine();
-    if (!nested || typeof ResizeObserver === 'undefined') return;
+    const observed = nested ?? (closedToggle ? commentBodyRef.current : null);
+    if (!observed || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(resizeLine);
-    observer.observe(nested);
+    observer.observe(observed);
     return () => observer.disconnect();
   });
 
@@ -161,19 +172,24 @@ const Comment = ({
       </LeftBar>
 
       {collapsed ? (
-        <CollapsedRow onClick={toggleCollapse}>
-          <ShowReplies show={false} label="Expand comment" />
+        <CollapsedRow ref={commentBodyRef} onClick={toggleCollapse}>
+          <ShowReplies show={false} label="Expand comment" buttonRef={repliesToggleRef} />
           <CollapsedText>{comment.username || 'Anonymous'} — {comment.text}</CollapsedText>
         </CollapsedRow>
       ) : (
         <Right>
-          <CommentContainer>
+          <CommentContainer ref={commentBodyRef}>
             <Username>{comment.username || 'Anonymous'}</Username>
             {content ?? <CommentText>{comment.text}</CommentText>}
             {(!readOnly || hasReplies || metadata) && (
               <Stats>
                 {(!readOnly || hasReplies) && (
-                  <ShowReplies show={showReplies} label={showReplies ? 'Hide replies' : 'Show replies'} onClick={toggleReplies} />
+                  <ShowReplies
+                    show={showReplies}
+                    label={showReplies ? 'Hide replies' : 'Show replies'}
+                    buttonRef={repliesToggleRef}
+                    onClick={toggleReplies}
+                  />
                 )}
                 {readOnly ? metadata : (
                   <>
@@ -231,11 +247,10 @@ const StyledComment = styled.div`
   --comment-avatar-size: 30px;
   --comment-gutter: 10px;
   --comment-pad: 12px;
-  --comment-toggle-size: 22px;
   --comment-action-gap: 8px;
   --comment-line-width: 2px;
   --comment-indent: calc(var(--comment-avatar-size) + var(--comment-gutter));
-  --comment-toggle-offset: calc(var(--comment-gutter) + var(--comment-pad) + 1px + (var(--comment-avatar-size) + var(--comment-toggle-size)) / 2);
+  --comment-toggle-offset: calc(var(--comment-indent) + var(--comment-pad) + 1px);
   --comment-line: color-mix(in srgb, var(--text) 25%, var(--navBg));
   --comment-edge: color-mix(in srgb, var(--text) 13%, transparent);
   --comment-surface: color-mix(in srgb, var(--cardColor) 68%, var(--navBg));
@@ -252,7 +267,6 @@ const StyledComment = styled.div`
     --comment-avatar-size: 24px;
     --comment-gutter: 8px;
     --comment-pad: 10px;
-    --comment-toggle-size: 20px;
     margin-block-start: 12px;
   }
 `;
@@ -331,8 +345,8 @@ const Threadline = styled.div`
 `;
 
 const ShowRepliesWrap = styled.button`
-  width: var(--comment-toggle-size);
-  height: var(--comment-toggle-size);
+  width: var(--comment-avatar-size);
+  height: var(--comment-avatar-size);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -345,7 +359,7 @@ const ShowRepliesWrap = styled.button`
   padding: 0;
   user-select: none;
   margin-inline-start: calc(-1 * var(--comment-toggle-offset));
-  margin-inline-end: calc(var(--comment-toggle-offset) - var(--comment-toggle-size) - var(--comment-action-gap));
+  margin-inline-end: calc(var(--comment-toggle-offset) - var(--comment-avatar-size) - var(--comment-action-gap));
   flex-shrink: 0;
   background: var(--comment-surface);
   z-index: 1;
