@@ -281,6 +281,13 @@ const BranchConnector = styled.button`
   border-end-start-radius: 9px;
   cursor: pointer;
 
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: -6px -12px;
+    inset-inline: 0;
+  }
+
   &:hover, &:focus-visible { border-color: var(--comment-muted); }
 `;
 
@@ -313,9 +320,12 @@ const UserInitial = styled.span`
 `;
 
 const Threadline = styled.div`
-  width: var(--comment-line-width);
+  width: 100%;
+  box-sizing: border-box;
+  padding-inline: calc((var(--comment-avatar-size) - var(--comment-line-width)) / 2);
   flex: 1;
   background-color: var(--comment-line);
+  background-clip: content-box;
   cursor: pointer;
   &:hover { background-color: var(--comment-muted); }
 `;
