@@ -4,8 +4,8 @@ import { styled } from '@linaria/react';
 const ShowReplies = ({ show, label, buttonRef, onClick }: {
   show: boolean;
   label: string;
-  buttonRef: React.Ref<HTMLButtonElement>;
-  onClick?: () => void;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+  onClick: () => void;
 }) => (
   <ShowRepliesWrap ref={buttonRef} type="button" aria-label={label} aria-expanded={show} onClick={onClick}>
     <ShowRepliesIcon>{show ? '−' : '+'}</ShowRepliesIcon>
@@ -74,7 +74,7 @@ const Comment = ({
     const line = threadlineRef.current;
     if (!line) return;
     const nested = nestedRef.current;
-    const closedToggle = (collapsed || !showReplies) ? repliesToggleRef.current : null;
+    const closedToggle = showReplies ? null : repliesToggleRef.current;
     const resizeLine = () => {
       const replies = nested?.querySelectorAll(':scope > [data-thread-comment]');
       const last = replies?.item(replies.length - 1);
@@ -163,17 +163,22 @@ const Comment = ({
             onClick={toggleCollapse}
           />
         )}
-        {readOnly && !comment.avatar ? (
-          <UserInitial aria-hidden="true">{comment.username?.[0]?.toUpperCase() ?? '–'}</UserInitial>
+        {collapsed ? (
+          <ShowReplies show={false} label="Expand comment" onClick={toggleCollapse} />
         ) : (
-          <UserPic src={comment.avatar ?? undefined} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          <>
+            {readOnly && !comment.avatar ? (
+              <UserInitial aria-hidden="true">{comment.username?.[0]?.toUpperCase() ?? '–'}</UserInitial>
+            ) : (
+              <UserPic src={comment.avatar ?? undefined} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+            )}
+            <Threadline ref={threadlineRef} onClick={toggleCollapse} />
+          </>
         )}
-        <Threadline ref={threadlineRef} onClick={toggleCollapse} />
       </LeftBar>
 
       {collapsed ? (
-        <CollapsedRow ref={commentBodyRef} onClick={toggleCollapse}>
-          <ShowReplies show={false} label="Expand comment" buttonRef={repliesToggleRef} />
+        <CollapsedRow onClick={toggleCollapse}>
           <CollapsedText>{comment.username || 'Anonymous'} — {comment.text}</CollapsedText>
         </CollapsedRow>
       ) : (
@@ -358,8 +363,6 @@ const ShowRepliesWrap = styled.button`
   border: 1px solid var(--comment-line);
   padding: 0;
   user-select: none;
-  margin-inline-start: calc(-1 * var(--comment-toggle-offset));
-  margin-inline-end: calc(var(--comment-toggle-offset) - var(--comment-avatar-size) - var(--comment-action-gap));
   flex-shrink: 0;
   background: var(--comment-surface);
   z-index: 1;
@@ -414,12 +417,12 @@ const CollapsedRow = styled.div`
   display: flex;
   align-items: center;
   align-self: flex-start;
-  gap: var(--comment-action-gap);
   min-width: 0;
+  min-height: var(--comment-avatar-size);
   max-width: 100%;
   box-sizing: border-box;
   cursor: pointer;
-  padding: 6px var(--comment-pad);
+  padding-inline: var(--comment-pad);
   border: 1px solid var(--comment-edge);
   border-radius: 10px;
   background: var(--comment-surface);
@@ -461,6 +464,11 @@ const Stats = styled.div`
   align-items: center;
   gap: var(--comment-action-gap);
   margin-block-start: 8px;
+
+  > ${ShowRepliesWrap} {
+    margin-inline-start: calc(-1 * var(--comment-toggle-offset));
+    margin-inline-end: calc(var(--comment-toggle-offset) - var(--comment-avatar-size) - var(--comment-action-gap));
+  }
 
   > div { color: var(--comment-muted); }
 `;
