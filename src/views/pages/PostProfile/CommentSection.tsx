@@ -24,7 +24,7 @@ const CommentSection = ({ postId }) => {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [replyToId, setReplyToId] = useState(null);
+  const [replyToId, setReplyToId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!postId) return;

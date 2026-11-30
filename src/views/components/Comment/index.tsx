@@ -1,17 +1,42 @@
-import React, { useState, useRef, useLayoutEffect } from 'react';
+import React, { useState, useRef, useLayoutEffect, type FormEvent, type ReactNode } from 'react';
 import { styled } from '@linaria/react';
 
-const ShowReplies = ({ show, onClick }) => (
-  <ShowRepliesWrap onClick={onClick}>
+const ShowReplies = ({ show, label, onClick }: { show: boolean; label: string; onClick?: () => void }) => (
+  <ShowRepliesWrap type="button" aria-label={label} aria-expanded={show} onClick={onClick}>
     <ShowRepliesIcon>{show ? '−' : '+'}</ShowRepliesIcon>
   </ShowRepliesWrap>
 );
 
-const BranchLine = () => (
-  <BranchSvg viewBox="0 0 27 25">
-    <path d="M 1 0 L 1 25 M 1 12 C 1 18 3 20 6 20 L 27 20" />
-  </BranchSvg>
-);
+type CommentData = {
+  id: number;
+  username?: string | null;
+  avatar?: string | null;
+  text: string;
+  score?: number;
+  replies?: CommentData[];
+};
+
+type CommentProps = {
+  comment: CommentData;
+  depth?: number;
+  onReply?: (id: number | null) => void;
+  replyToId?: number | null;
+  onSubmitReply?: (text: string, id: number) => void | Promise<void>;
+  onVote?: (id: number, vote: number) => void;
+  readOnly?: boolean;
+  content?: ReactNode;
+  metadata?: ReactNode;
+  children?: ReactNode;
+};
+
+function getScrollContainer(comment: HTMLElement): Element | null {
+  for (let parent = comment.parentElement; parent && parent !== document.scrollingElement; parent = parent.parentElement) {
+    if (parent.scrollHeight > parent.clientHeight && /^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY)) {
+      return parent;
+    }
+  }
+  return document.scrollingElement;
+}
 
 const Comment = ({
   comment,
@@ -19,47 +44,93 @@ const Comment = ({
   onReply,
   replyToId,
   onSubmitReply,
-  onVote
-}) => {
+  onVote,
+  readOnly = false,
+  content,
+  metadata,
+  children,
+}: CommentProps) => {
   const [collapsed, setCollapsed] = useState(false);
-  const [showReplies, setShowReplies] = useState(true);
+  const [replies, setReplies] = useState<'unopened' | 'open' | 'closed'>(readOnly ? 'unopened' : 'open');
   const [replyText, setReplyText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [vote, setVote] = useState(0);
 
-  const threadlineRef = useRef(null);
-  const nestedRef = useRef(null);
+  const commentRef = useRef<HTMLDivElement>(null);
+  const threadlineRef = useRef<HTMLDivElement>(null);
+  const nestedRef = useRef<HTMLDivElement>(null);
+  const collapsePosition = useRef<{ container: Element; top: number } | null>(null);
+  const hasReplies = Boolean(children || comment.replies?.length);
+  const showReplies = replies === 'open';
 
   useLayoutEffect(() => {
-    const tl = threadlineRef.current;
-    if (!tl) return;
-    const nl = nestedRef.current;
-    if (!nl || nl.children.length === 0) {
-      tl.style.flex = '';
-      tl.style.height = '';
-      return;
+    const line = threadlineRef.current;
+    if (!line) return;
+    const nested = nestedRef.current;
+    function resizeLine() {
+      if (!line) return;
+      const replies = nested?.querySelectorAll(':scope > [data-thread-comment]');
+      const last = replies?.item(replies.length - 1);
+      if (!last) {
+        line.style.flex = '';
+        line.style.height = '';
+        return;
+      }
+      line.style.flex = '0 0 auto';
+      line.style.height = `${Math.max(last.getBoundingClientRect().top - line.getBoundingClientRect().top, 0)}px`;
     }
-    const lastTop = nl.children[nl.children.length - 1].getBoundingClientRect().top;
-    const tlTop = tl.getBoundingClientRect().top;
-    tl.style.flex = '0 0 auto';
-    tl.style.height = `${Math.max(lastTop - tlTop, 0)}px`;
+    resizeLine();
+    if (!nested || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(resizeLine);
+    observer.observe(nested);
+    return () => observer.disconnect();
   });
 
-  const toggleCollapse = () => setCollapsed(c => !c);
-  const toggleReplies = () => setShowReplies(s => !s);
+  function rememberCommentPosition() {
+    const element = commentRef.current;
+    if (!element) return;
+    const container = getScrollContainer(element);
+    if (!container) return;
+    const headerOffset = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+    const containerTop = container === document.scrollingElement
+      ? 0 : container.getBoundingClientRect().top + container.clientTop;
+    collapsePosition.current = {
+      container,
+      top: Math.max(element.getBoundingClientRect().top, headerOffset, containerTop),
+    };
+  }
 
-  const handleVote = (dir) => {
+  useLayoutEffect(() => {
+    const position = collapsePosition.current;
+    const element = commentRef.current;
+    if (!position || !element) return;
+    collapsePosition.current = null;
+    const delta = element.getBoundingClientRect().top - position.top;
+    if (Math.abs(delta) > 0.5) position.container.scrollBy({ top: delta, behavior: 'instant' });
+  }, [collapsed, replies]);
+
+  const toggleCollapse = () => {
+    if (!collapsed) rememberCommentPosition();
+    setCollapsed(current => !current);
+  };
+
+  const toggleReplies = () => {
+    if (showReplies && hasReplies) rememberCommentPosition();
+    setReplies(current => current === 'open' ? 'closed' : 'open');
+  };
+
+  const handleVote = (dir: number) => {
     const next = vote === dir ? 0 : dir;
     setVote(next);
     onVote?.(comment.id, next);
   };
 
-  const isReplying = replyToId === comment.id;
+  const isReplying = !readOnly && onReply && onSubmitReply && replyToId === comment.id;
 
-  const handleReplySubmit = async (e) => {
+  const handleReplySubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const val = replyText.trim();
-    if (!val) return;
+    if (!val || !onSubmitReply) return;
     setSubmitting(true);
     try {
       await onSubmitReply(val, comment.id);
@@ -70,32 +141,50 @@ const Comment = ({
   };
 
   return (
-    <StyledComment>
-      <LeftBar>
-        {depth > 0 && <BranchLine />}
-        <UserPic src={comment.avatar} onError={(e) => { e.target.style.display = 'none'; }} />
+    <StyledComment ref={commentRef} data-thread-comment="">
+      <LeftBar data-thread-rail="">
+        {depth > 0 && (
+          <BranchConnector
+            type="button"
+            data-thread-branch=""
+            aria-label={collapsed ? 'Expand reply' : 'Collapse reply'}
+            aria-expanded={!collapsed}
+            onClick={toggleCollapse}
+          />
+        )}
+        {readOnly && !comment.avatar ? (
+          <UserInitial aria-hidden="true">{comment.username?.[0]?.toUpperCase() ?? '–'}</UserInitial>
+        ) : (
+          <UserPic src={comment.avatar ?? undefined} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+        )}
         <Threadline ref={threadlineRef} onClick={toggleCollapse} />
       </LeftBar>
 
       {collapsed ? (
         <CollapsedRow onClick={toggleCollapse}>
-          <ShowReplies show={false} />
+          <ShowReplies show={false} label="Expand comment" />
           <CollapsedText>{comment.username || 'Anonymous'} — {comment.text}</CollapsedText>
         </CollapsedRow>
       ) : (
         <Right>
           <CommentContainer>
             <Username>{comment.username || 'Anonymous'}</Username>
-            <CommentText>{comment.text}</CommentText>
-            <Stats>
-              <ShowReplies show={showReplies} onClick={toggleReplies} />
-              <VoteBtn direction="up" onClick={() => handleVote(1)} active={vote === 1}>↑</VoteBtn>
-              <VoteScore vote={vote}>{(comment.score || 0) + vote}</VoteScore>
-              <VoteBtn direction="down" onClick={() => handleVote(-1)} active={vote === -1}>↓</VoteBtn>
-              {onReply && (
-                <ReplyBtn onClick={() => onReply(comment.id)}>Reply</ReplyBtn>
-              )}
-            </Stats>
+            {content ?? <CommentText>{comment.text}</CommentText>}
+            {(!readOnly || hasReplies || metadata) && (
+              <Stats>
+                {(!readOnly || hasReplies) && (
+                  <ShowReplies show={showReplies} label={showReplies ? 'Hide replies' : 'Show replies'} onClick={toggleReplies} />
+                )}
+                {readOnly ? metadata : (
+                  <>
+                    <VoteBtn direction="up" onClick={() => handleVote(1)} active={vote === 1}>↑</VoteBtn>
+                    <VoteScore vote={vote}>{(comment.score || 0) + vote}</VoteScore>
+                    <VoteBtn direction="down" onClick={() => handleVote(-1)} active={vote === -1}>↓</VoteBtn>
+                    {onReply && <ReplyBtn onClick={() => onReply(comment.id)}>Reply</ReplyBtn>}
+                  </>
+                )}
+              </Stats>
+            )}
             {isReplying && (
               <ReplyForm onSubmit={handleReplySubmit}>
                 <ReplyInput
@@ -105,7 +194,7 @@ const Comment = ({
                   placeholder="Write a reply..."
                 />
                 <ReplyActionRow>
-                  <CancelBtn type="button" onClick={() => onReply(null)}>Cancel</CancelBtn>
+                  <CancelBtn type="button" onClick={() => onReply?.(null)}>Cancel</CancelBtn>
                   <ReplyPostBtn type="submit" disabled={!replyText.trim() || submitting}>
                     {submitting ? <Spinner /> : 'Reply'}
                   </ReplyPostBtn>
@@ -114,9 +203,13 @@ const Comment = ({
             )}
           </CommentContainer>
 
-          {comment.replies && comment.replies.length > 0 && showReplies && (
-            <NestedCommentsContainer ref={nestedRef}>
-              {comment.replies.map((reply) => (
+          {hasReplies && (showReplies || (readOnly && replies === 'closed')) && (
+            <NestedCommentsContainer
+              ref={showReplies ? nestedRef : null}
+              hidden={!showReplies}
+              data-flat-indent={readOnly && depth >= 4 ? '' : undefined}
+            >
+              {children ?? comment.replies?.map((reply) => (
                 <Comment
                   key={reply.id}
                   comment={reply}
@@ -135,127 +228,193 @@ const Comment = ({
 };
 
 const StyledComment = styled.div`
+  --comment-avatar-size: 30px;
+  --comment-gutter: 10px;
+  --comment-pad: 12px;
+  --comment-toggle-size: 22px;
+  --comment-action-gap: 8px;
+  --comment-line-width: 2px;
+  --comment-indent: calc(var(--comment-avatar-size) + var(--comment-gutter));
+  --comment-toggle-offset: calc(var(--comment-gutter) + var(--comment-pad) + 1px + (var(--comment-avatar-size) + var(--comment-toggle-size)) / 2);
+  --comment-line: color-mix(in srgb, var(--text) 25%, var(--navBg));
+  --comment-edge: color-mix(in srgb, var(--text) 13%, transparent);
+  --comment-surface: color-mix(in srgb, var(--cardColor) 68%, var(--navBg));
+  --comment-muted: color-mix(in srgb, var(--text) 72%, var(--comment-surface));
+
   display: flex;
-  margin-top: 2em;
+  min-width: 0;
+  margin-block-start: 16px;
+  scroll-margin-top: 60px;
+  color: var(--text);
+  font: 0.94rem/1.55 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  @media (max-width: 600px) {
+    --comment-avatar-size: 24px;
+    --comment-gutter: 8px;
+    --comment-pad: 10px;
+    --comment-toggle-size: 20px;
+    margin-block-start: 12px;
+  }
 `;
 
 const LeftBar = styled.div`
-  margin-right: 0.125rem;
+  margin-inline-end: var(--comment-gutter);
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 25px;
-  flex-shrink: 0;
+  flex: 0 0 var(--comment-avatar-size);
   position: relative;
-  overflow: visible;
 `;
 
-const BranchSvg = styled.svg`
+const BranchConnector = styled.button`
   position: absolute;
   top: 0;
-  left: -19px;
-  width: 26px;
-  height: 17px;
-  pointer-events: none;
+  inset-inline-end: 100%;
+  width: calc(var(--comment-indent) - (var(--comment-avatar-size) - var(--comment-line-width)) / 2);
+  height: calc((var(--comment-avatar-size) + var(--comment-line-width)) / 2);
+  box-sizing: border-box;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-inline-start: var(--comment-line-width) solid var(--comment-line);
+  border-block-end: var(--comment-line-width) solid var(--comment-line);
+  border-end-start-radius: 9px;
+  cursor: pointer;
 
-  path {
-    stroke: var(--textColor1);
-    stroke-width: 2;
-    stroke-linecap: round;
-    fill: none;
-    opacity: 0.5;
-  }
+  &:hover, &:focus-visible { border-color: var(--comment-muted); }
 `;
 
 const Right = styled.div`
   flex: 1 1 auto;
+  min-width: 0;
   max-width: 100%;
 `;
 
 const UserPic = styled.img`
-  height: 25px;
-  width: 25px;
+  height: var(--comment-avatar-size);
+  width: var(--comment-avatar-size);
+  flex-shrink: 0;
   border-radius: 50%;
   display: inline-block;
   object-fit: cover;
 `;
 
-const Threadline = styled.div`
-  background-color: var(--textColor1);
-  opacity: 0.3;
-  width: 0.125rem;
-  flex: 1;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  &:hover { opacity: 0.6; }
+const UserInitial = styled.span`
+  display: grid;
+  place-items: center;
+  width: var(--comment-avatar-size);
+  height: var(--comment-avatar-size);
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--titleColor) 14%, var(--comment-surface));
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
 `;
 
-const ShowRepliesWrap = styled.div`
-  width: 1.25rem;
-  height: 1.25rem;
+const Threadline = styled.div`
+  width: var(--comment-line-width);
+  flex: 1;
+  background-color: var(--comment-line);
+  cursor: pointer;
+  &:hover { background-color: var(--comment-muted); }
+`;
+
+const ShowRepliesWrap = styled.button`
+  width: var(--comment-toggle-size);
+  height: var(--comment-toggle-size);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--textColor2);
-  font-size: 1rem;
-  font-weight: 700;
+  color: var(--comment-muted);
+  font: 600 0.94rem/1 system-ui, sans-serif;
   border-radius: 50%;
-  border: 1px solid var(--textColor2);
+  border: 1px solid var(--comment-line);
+  padding: 0;
   user-select: none;
-  margin-left: -1.6rem;
+  margin-inline-start: calc(-1 * var(--comment-toggle-offset));
+  margin-inline-end: calc(var(--comment-toggle-offset) - var(--comment-toggle-size) - var(--comment-action-gap));
   flex-shrink: 0;
-  background: var(--backgroundColor);
+  background: var(--comment-surface);
   z-index: 1;
-  &:hover { color: var(--textColor1); border-color: var(--textColor1); }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text);
+    border-color: var(--comment-muted);
+  }
 `;
 
 const ShowRepliesIcon = styled.span``;
 
 const CommentContainer = styled.div`
   position: relative;
-  border: 1px solid grey;
   width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px var(--comment-pad);
+  border: 1px solid var(--comment-edge);
+  border-radius: 12px;
+  background: var(--comment-surface);
 `;
 
 const CommentText = styled.p`
   margin: 0;
+  overflow-wrap: anywhere;
 `;
 
 const Username = styled.span`
   display: block;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 4px;
+  margin-block-end: 5px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 `;
 
 const NestedCommentsContainer = styled.div`
-  margin-top: 10px;
+  margin-block-start: 8px;
+
+  &[data-flat-indent] {
+    margin-inline-start: calc(-1 * var(--comment-indent));
+
+    > [data-thread-comment] > [data-thread-rail] > [data-thread-branch] {
+      display: none;
+    }
+  }
 `;
 
 const CollapsedRow = styled.div`
   display: flex;
   align-items: center;
-  gap: 8px;
+  align-self: flex-start;
+  gap: var(--comment-action-gap);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   cursor: pointer;
-  padding: 4px 0;
+  padding: 6px var(--comment-pad);
+  border: 1px solid var(--comment-edge);
+  border-radius: 10px;
+  background: var(--comment-surface);
 `;
 
 const CollapsedText = styled.span`
-  font-size: 0.8rem;
-  color: var(--textColor2);
+  font-size: 0.82rem;
+  color: var(--comment-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 `;
 
-const VoteBtn = styled.button`
+const VoteBtn = styled.button<{ direction: 'up' | 'down'; active: boolean }>`
   background: none;
   border: none;
   color: ${p => p.direction === 'up'
-    ? (p.active ? '#ff4500' : 'var(--textColor2)')
-    : (p.active ? '#7193ff' : 'var(--textColor2)')};
+    ? (p.active ? '#ff4500' : 'var(--comment-muted)')
+    : (p.active ? '#7193ff' : 'var(--comment-muted)')};
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
@@ -265,10 +424,10 @@ const VoteBtn = styled.button`
   &:hover { color: ${p => p.direction === 'up' ? '#ff4500' : '#7193ff'}; }
 `;
 
-const VoteScore = styled.span`
+const VoteScore = styled.span<{ vote: number }>`
   font-size: 0.75rem;
   font-weight: 600;
-  color: ${p => p.vote === 1 ? '#ff4500' : p.vote === -1 ? '#7193ff' : 'var(--textColor1)'};
+  color: ${p => p.vote === 1 ? '#ff4500' : p.vote === -1 ? '#7193ff' : 'var(--comment-muted)'};
   min-width: 1.5em;
   text-align: center;
 `;
@@ -276,14 +435,16 @@ const VoteScore = styled.span`
 const Stats = styled.div`
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--comment-action-gap);
+  margin-block-start: 8px;
+
+  > div { color: var(--comment-muted); }
 `;
 
 const ReplyBtn = styled.button`
   background: none;
   border: none;
-  color: #1a73e8;
+  color: var(--titleColor);
   cursor: pointer;
   font-size: 0.8rem;
   padding: 2px 8px;
@@ -299,8 +460,8 @@ const ReplyInput = styled.input`
   width: 100%;
   padding: 8px 12px;
   border-radius: 6px;
-  border: 1px solid #555;
-  background: #1a1a1a;
+  border: 1px solid var(--comment-line);
+  background: var(--inputBg);
   color: var(--text);
   font-size: 0.9rem;
   outline: none;
@@ -318,7 +479,7 @@ const ReplyActionRow = styled.div`
 const CancelBtn = styled.button`
   background: none;
   border: none;
-  color: #999;
+  color: var(--comment-muted);
   cursor: pointer;
   font-size: 0.85rem;
   padding: 4px 12px;

@@ -1,0 +1,51 @@
+import axios from 'axios';
+
+const apiUrl = 'https://hacker-news.firebaseio.com/v0';
+
+export const feeds = {
+  top: 'Top',
+  new: 'New',
+  best: 'Best',
+  ask: 'Ask HN',
+  show: 'Show HN',
+} as const;
+
+export type HNFeed = keyof typeof feeds;
+
+export type HNItem = {
+  id: number;
+  type: 'story' | 'comment' | 'job' | 'poll' | 'pollopt';
+  title?: string;
+  by?: string;
+  time?: number;
+  text?: string;
+  url?: string;
+  score?: number;
+  descendants?: number;
+  kids?: number[];
+  deleted?: boolean;
+  dead?: boolean;
+};
+
+async function getJSON<T>(path: string, signal: AbortSignal) {
+  const { data } = await axios.get<T>(apiUrl + path, { signal, timeout: 12000 });
+  return data;
+}
+
+export const getStoryIds = (feed: HNFeed, signal: AbortSignal) =>
+  getJSON<number[]>(`/${feed}stories.json`, signal);
+
+export const getItem = (id: number, signal: AbortSignal) =>
+  getJSON<HNItem | null>(`/item/${id}.json`, signal);
+
+export const hnItemURL = (id: number) => `https://news.ycombinator.com/item?id=${id}`;
+
+export function storyURL(value?: string) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+}

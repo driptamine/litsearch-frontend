@@ -5,7 +5,7 @@ import axios from 'axios';
 import {
   LuChevronRight, LuCompass, LuDisc3, LuFileText, LuFilm, LuHash, LuHouse,
   LuImages, LuLayers3, LuListTodo, LuLogIn, LuMap, LuMessageCircle,
-  LuMusic2, LuOrbit, LuPanelLeftClose, LuPanelLeftOpen, LuPencilLine,
+  LuMusic2, LuNewspaper, LuOrbit, LuPanelLeftClose, LuPanelLeftOpen, LuPencilLine,
   LuShieldCheck, LuUsersRound, LuVideo, LuX,
 } from 'react-icons/lu';
 
@@ -29,6 +29,7 @@ const mainLinks = [
 
 const exploreLinks = [
   { id: 'VideosSidebar', to: '/videos', label: 'Videos', icon: LuFilm },
+  { id: 'HackerNews', to: '/hn', label: 'Hacker News', icon: LuNewspaper },
   { id: 'Users', to: '/users', label: 'People', icon: LuUsersRound },
   { id: 'Maps', to: '/maps', label: 'Maps', icon: LuMap },
   { id: 'MapsV2', to: '/mapsv2', label: 'Vector map', icon: LuLayers3 },
