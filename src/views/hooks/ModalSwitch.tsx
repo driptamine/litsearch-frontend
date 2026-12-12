@@ -131,7 +131,7 @@ const isMobile = window.innerWidth <= 768;
             <Route exact path="/feed" component={FeedPage} />
             <Route exact path="/feed/movies" component={ModalMovies} />
             <Route exact path="/feedV2" component={ModalPosts} />
-            <Route exact path={['/hn', '/hn/:storyId']} component={HackerNewsPage} />
+            <Route exact path={['/hn', '/hn/:itemId']} component={HackerNewsPage} />
             <Route exact path="/people" component={ModalPeople} />
             <Route exact path="/users" component={UsersPage} />
             <Route exact path="/communities" component={CommunitiesPage} />

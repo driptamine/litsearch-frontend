@@ -80,7 +80,30 @@ export const Metadata = styled.div`
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 
-  a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+  a { display: inline-flex; align-items: center; gap: 4px; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+`;
+
+export const ReplyCount = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+`;
+
+export const BookmarkControl = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: var(--sideBarHoverColor); }
+  &:disabled { opacity: 0.65; cursor: default; }
 `;
 
 export const Controls = styled.div`

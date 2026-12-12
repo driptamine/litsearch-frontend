@@ -22,6 +22,7 @@ export type HNItem = {
   url?: string;
   score?: number;
   descendants?: number;
+  parent?: number;
   kids?: number[];
   deleted?: boolean;
   dead?: boolean;
@@ -38,7 +39,19 @@ export const getStoryIds = (feed: HNFeed, signal: AbortSignal) =>
 export const getItem = (id: number, signal: AbortSignal) =>
   getJSON<HNItem | null>(`/item/${id}.json`, signal);
 
-export const hnItemURL = (id: number) => `https://news.ycombinator.com/item?id=${id}`;
+const hnItemURLPrefix = 'https://news.ycombinator.com/item?id=';
+
+export const hnItemURL = (id: number) => `${hnItemURLPrefix}${id}`;
+
+export function parseHNItemId(value?: string) {
+  if (!value || !/^[1-9]\d*$/.test(value)) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+export function hnItemIdFromURL(url: string) {
+  return url.startsWith(hnItemURLPrefix) ? parseHNItemId(url.slice(hnItemURLPrefix.length)) : null;
+}
 
 export function storyURL(value?: string) {
   if (!value) return null;

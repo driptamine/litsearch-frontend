@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { LuArrowLeft, LuExternalLink } from 'react-icons/lu';
+import { LuArrowLeft, LuExternalLink, LuMessageCircle } from 'react-icons/lu';
 import DOMPurify from 'dompurify';
+import useSelectAuthUser from 'core/hooks/useSelectAuthUser';
 import Comment from 'views/components/Comment';
 import useDocumentTitle from 'views/components/useDocumentTitle';
-import { feeds, getItem, getStoryIds, hnItemURL, storyURL, type HNFeed, type HNItem } from './api';
+import { feeds, getItem, getStoryIds, hnItemURL, parseHNItemId, storyURL, type HNFeed, type HNItem } from './api';
+import { BookmarkButton, BookmarkList, Bookmarks, bookmarksPath } from './Bookmarks';
 import {
   Card, Controls, Discussion, ExternalLink, FeedNav, FeedTab, Heading, ItemButton,
-  Message, Metadata, Page, RichText, StoryHeading, StoryList, StoryTitle,
+  Message, Metadata, Page, ReplyCount, RichText, StoryHeading, StoryList, StoryTitle,
 } from './styles';
 
-function feedPath(feed: HNFeed) {
+type HNView = HNFeed | 'bookmarks';
+
+function feedPath(feed: HNView) {
   return feed === 'top' ? '/hn' : `/hn?feed=${feed}`;
+}
+
+function itemPath(id: number, feed: HNView) {
+  return feed === 'top' ? `/hn/${id}` : `/hn/${id}?feed=${feed}`;
 }
 
 function isStory(item: HNItem) {
@@ -137,38 +145,59 @@ function StoryMetadata({ story, children }: { story: HNItem; children?: React.Re
 
 function StoryCard({ story, feed }: { story: HNItem; feed: HNFeed }) {
   const source = storyURL(story.url);
-  const path = feed === 'top' ? `/hn/${story.id}` : `/hn/${story.id}?feed=${feed}`;
+  const path = itemPath(story.id, feed);
+  const title = plainText(story.title ?? '');
   const count = story.descendants ?? story.kids?.length ?? 0;
+
   return (
     <Card>
-      <StoryTitle><Link to={path}>{plainText(story.title ?? '')}</Link></StoryTitle>
+      <StoryTitle><Link to={path}>{title}</Link></StoryTitle>
       <StoryMetadata story={story}>
         <Link to={path}>{count} {count === 1 ? 'comment' : 'comments'}</Link>
+        <BookmarkButton id={story.id} title={title} />
         {source && <a href={source.href} target="_blank" rel="noopener noreferrer">{source.hostname.replace(/^www\./, '')}</a>}
       </StoryMetadata>
     </Card>
   );
 }
 
-function HNComment({ item, depth }: { item: HNItem; depth: number }) {
+function commentHeading(item: HNItem) {
+  return !item.deleted && !item.dead && item.by ? `Comment by ${item.by}` : 'Hacker News comment';
+}
+
+function HNComment({ item, depth, feed, standalone = false }: {
+  item: HNItem;
+  depth: number;
+  feed: HNView;
+  standalone?: boolean;
+}) {
   const removed = item.deleted || item.dead;
   const text = removed ? '[comment removed]' : (item.text ?? '');
+  const plain = plainText(text);
+  const replyCount = item.kids?.length ?? 0;
+  const replyLabel = `${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`;
   return (
     <Comment
-      comment={{ id: item.id, username: removed ? undefined : item.by, text: plainText(text) }}
+      comment={{ id: item.id, username: removed ? undefined : item.by, text: plain }}
       depth={depth}
       readOnly
+      timestamp={<ItemTime time={item.time} />}
       content={<HNText text={text} />}
       metadata={(
         <Metadata>
-          <ItemTime time={item.time} />
-          <a href={hnItemURL(item.id)} target="_blank" rel="noopener noreferrer">Link</a>
-          {!!item.kids?.length && <span>{item.kids.length} {item.kids.length === 1 ? 'reply' : 'replies'}</span>}
+          {!standalone && <Link to={itemPath(item.id, feed)}>Permalink</Link>}
+          <a href={hnItemURL(item.id)} target="_blank" rel="noopener noreferrer">Hacker News</a>
+          <BookmarkButton id={item.id} title={removed || !plain ? commentHeading(item) : `${commentHeading(item)} — ${plain}`} />
+          {replyCount > 0 && (
+            <ReplyCount role="img" aria-label={replyLabel} title={replyLabel}>
+              <LuMessageCircle aria-hidden="true" /> {replyCount}
+            </ReplyCount>
+          )}
         </Metadata>
       )}
     >
       {item.kids?.length ? (
-        <ItemList ids={item.kids} kind="replies" renderItem={reply => <HNComment key={reply.id} item={reply} depth={depth + 1} />} />
+        <ItemList ids={item.kids} kind="replies" renderItem={reply => <HNComment key={reply.id} item={reply} depth={depth + 1} feed={feed} />} />
       ) : null}
     </Comment>
   );
@@ -179,14 +208,6 @@ function Feed({ feed }: { feed: HNFeed }) {
   const { state, retry } = useHNRequest(request);
   return (
     <>
-      <Heading>Hacker News</Heading>
-      <FeedNav aria-label="Hacker News feeds">
-        {(Object.keys(feeds) as HNFeed[]).map(key => (
-          <FeedTab key={key} to={feedPath(key)} aria-current={key === feed ? 'page' : undefined}>
-            {feeds[key]}
-          </FeedTab>
-        ))}
-      </FeedNav>
       {state.status === 'loading' && <Message role="status">Loading Hacker News…</Message>}
       {state.status === 'error' && (
         <Controls>
@@ -203,32 +224,43 @@ function Feed({ feed }: { feed: HNFeed }) {
   );
 }
 
-type StoryHeadline = { id: number; title: string };
+type ItemHeadline = { id: number; title: string };
 
-function Story({ id, onTitle }: { id: number; onTitle: (headline: StoryHeadline) => void }) {
+function ItemDetail({ id, feed, onTitle }: { id: number; feed: HNView; onTitle: (headline: ItemHeadline) => void }) {
   const request = useCallback((signal: AbortSignal) => getItem(id, signal), [id]);
   const { state, retry } = useHNRequest(request);
-  const story = state.status === 'ready' && state.data && isStory(state.data) ? state.data : null;
-  const title = story?.title ? plainText(story.title) : '';
+  const item = state.status === 'ready' ? state.data : null;
+  const story = item && isStory(item) ? item : null;
+  const comment = item?.type === 'comment' ? item : null;
+  const title = comment ? commentHeading(comment) : plainText(story?.title ?? '');
   useEffect(() => {
     if (title) onTitle({ id, title });
   }, [id, title, onTitle]);
 
   if (state.status !== 'ready') {
-    return state.status === 'loading' ? <Message role="status">Loading story…</Message> : (
+    return state.status === 'loading' ? <Message role="status">Loading Hacker News item…</Message> : (
       <Controls>
-        <Message role="alert">Couldn’t load this story.</Message>
+        <Message role="alert">Couldn’t load this Hacker News item.</Message>
         <ItemButton type="button" onClick={retry}>Retry</ItemButton>
       </Controls>
     );
   }
-  if (!story) return <Message>This Hacker News story is unavailable.</Message>;
+  if (comment) {
+    return (
+      <article>
+        <StoryHeading as="h1">{title}</StoryHeading>
+        {comment.parent && <Controls><Link to={itemPath(comment.parent, feed)}>Parent item</Link></Controls>}
+        <HNComment item={comment} depth={0} feed={feed} standalone />
+      </article>
+    );
+  }
+  if (!story) return <Message>This Hacker News item is unavailable.</Message>;
   const source = storyURL(story.url);
   return (
     <>
       <article>
         <StoryHeading as="h1">{title}</StoryHeading>
-        <StoryMetadata story={story} />
+        <StoryMetadata story={story}><BookmarkButton id={story.id} title={title} /></StoryMetadata>
         <Controls>
           {source && (
             <ExternalLink href={source.href} target="_blank" rel="noopener noreferrer">
@@ -244,7 +276,7 @@ function Story({ id, onTitle }: { id: number; onTitle: (headline: StoryHeadline)
       <Discussion aria-labelledby="hn-discussion">
         <h2 id="hn-discussion">Comments{story.descendants !== undefined ? ` (${story.descendants})` : ''}</h2>
         {story.kids?.length ? (
-          <ItemList ids={story.kids} kind="comments" renderItem={item => <HNComment key={item.id} item={item} depth={0} />} />
+          <ItemList ids={story.kids} kind="comments" renderItem={item => <HNComment key={item.id} item={item} depth={0} feed={feed} />} />
         ) : <Message>No comments yet.</Message>}
       </Discussion>
     </>
@@ -252,25 +284,41 @@ function Story({ id, onTitle }: { id: number; onTitle: (headline: StoryHeadline)
 }
 
 export default function HackerNewsPage() {
-  const { storyId } = useParams<{ storyId?: string }>();
+  const { itemId } = useParams<{ itemId?: string }>();
   const { search } = useLocation();
+  const { authUser, isSignedIn } = useSelectAuthUser();
   const requestedFeed = new URLSearchParams(search).get('feed');
-  const feed: HNFeed = requestedFeed && Object.prototype.hasOwnProperty.call(feeds, requestedFeed) ? requestedFeed as HNFeed : 'top';
-  const [headline, setHeadline] = useState<StoryHeadline | null>(null);
-  const numericId = Number(storyId);
-  const id = storyId && /^[1-9]\d*$/.test(storyId) && Number.isSafeInteger(numericId) ? numericId : null;
-  useDocumentTitle(headline?.id === id ? headline.title : 'Hacker News');
+  const feed: HNView = requestedFeed === 'bookmarks' ? 'bookmarks'
+    : requestedFeed && Object.prototype.hasOwnProperty.call(feeds, requestedFeed) ? requestedFeed as HNFeed : 'top';
+  const [headline, setHeadline] = useState<ItemHeadline | null>(null);
+  const id = parseHNItemId(itemId);
+  useDocumentTitle(headline?.id === id ? headline.title : feed === 'bookmarks' && !itemId ? 'Hacker News Bookmarks' : 'Hacker News');
 
   return (
     <Page>
-      {storyId ? (
-        <>
-          <FeedTab to={feedPath(feed)}><LuArrowLeft size={16} aria-hidden="true" /> Hacker News</FeedTab>
-          {id !== null
-            ? <Story key={storyId} id={id} onTitle={setHeadline} />
-            : <Message>This Hacker News story is unavailable.</Message>}
-        </>
-      ) : <Feed key={feed} feed={feed} />}
+      <Bookmarks key={isSignedIn ? authUser?.id ?? authUser?.username ?? 'account' : 'guest'} signedIn={isSignedIn}>
+        {itemId ? (
+          <>
+            <FeedTab to={feedPath(feed)}><LuArrowLeft size={16} aria-hidden="true" /> {feed === 'bookmarks' ? 'Bookmarks' : 'Hacker News'}</FeedTab>
+            {id !== null
+              ? <ItemDetail key={id} id={id} feed={feed} onTitle={setHeadline} />
+              : <Message>This Hacker News item is unavailable.</Message>}
+          </>
+        ) : (
+          <>
+            <Heading>Hacker News</Heading>
+            <FeedNav aria-label="Hacker News feeds">
+              {(Object.keys(feeds) as HNFeed[]).map(key => (
+                <FeedTab key={key} to={feedPath(key)} aria-current={key === feed ? 'page' : undefined}>
+                  {feeds[key]}
+                </FeedTab>
+              ))}
+              <FeedTab to={bookmarksPath} aria-current={feed === 'bookmarks' ? 'page' : undefined}>Bookmarks</FeedTab>
+            </FeedNav>
+            {feed === 'bookmarks' ? <BookmarkList /> : <Feed key={feed} feed={feed} />}
+          </>
+        )}
+      </Bookmarks>
     </Page>
   );
 }
