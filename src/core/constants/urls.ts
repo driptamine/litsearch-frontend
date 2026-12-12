@@ -17,6 +17,8 @@ const deriveWsUrl = (apiUrl) => {
 
 export const TRACK_API_URL = import.meta.env.VITE_API_URL || defaultApiUrl;
 export const LITLOOP_API_URL = import.meta.env.VITE_API_URL || defaultApiUrl;
+export const HN_ITEM_URL_PREFIX = 'https://news.ycombinator.com/item?id=';
+export const BOOKMARKS_PATH = '/boomarks';
 export const WS_URL = import.meta.env.VITE_WS_URL || deriveWsUrl(import.meta.env.VITE_API_URL) || defaultWsUrl;
 // The site is served from several origins (litloop.org, litloop.netlify.app,
 // layero embeds, localhost): OAuth must bounce back to the origin the user

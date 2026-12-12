@@ -29,7 +29,7 @@ type CommentProps = {
   onSubmitReply?: (text: string, id: number) => void | Promise<void>;
   onVote?: (id: number, vote: number) => void;
   readOnly?: boolean;
-  timestamp?: ReactNode;
+  headerMetadata?: ReactNode;
   content?: ReactNode;
   metadata?: ReactNode;
   children?: ReactNode;
@@ -52,7 +52,7 @@ const Comment = ({
   onSubmitReply,
   onVote,
   readOnly = false,
-  timestamp,
+  headerMetadata,
   content,
   metadata,
   children,
@@ -188,7 +188,7 @@ const Comment = ({
           <CommentContainer ref={commentBodyRef}>
             <CommentHeader>
               <Username>{comment.username || 'Anonymous'}</Username>
-              {timestamp}
+              {headerMetadata}
             </CommentHeader>
             {content ?? <CommentText>{comment.text}</CommentText>}
             {(!readOnly || hasReplies || metadata) && (
@@ -404,10 +404,12 @@ const CommentHeader = styled.div`
   gap: 2px 8px;
   margin-block-end: 5px;
 
-  > time {
+  > a {
     color: var(--comment-muted);
     font-size: 0.75rem;
     white-space: nowrap;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 `;
 

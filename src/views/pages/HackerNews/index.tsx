@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { LuArrowLeft, LuExternalLink, LuMessageCircle } from 'react-icons/lu';
 import DOMPurify from 'dompurify';
-import useSelectAuthUser from 'core/hooks/useSelectAuthUser';
+import { BookmarkButton, BookmarkList, Bookmarks, hnBookmarksPath } from 'views/components/Bookmarks';
 import Comment from 'views/components/Comment';
 import useDocumentTitle from 'views/components/useDocumentTitle';
 import { feeds, getItem, getStoryIds, hnItemURL, parseHNItemId, storyURL, type HNFeed, type HNItem } from './api';
-import { BookmarkButton, BookmarkList, Bookmarks, bookmarksPath } from './Bookmarks';
 import {
   Card, Controls, Discussion, ExternalLink, FeedNav, FeedTab, Heading, ItemButton,
   Message, Metadata, Page, ReplyCount, RichText, StoryHeading, StoryList, StoryTitle,
@@ -46,6 +45,7 @@ function HNText({ text }: { text: string }) {
 }
 
 const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const calendarDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 function ItemTime({ time }: { time?: number }) {
   if (time === undefined) return null;
@@ -55,6 +55,16 @@ function ItemTime({ time }: { time?: number }) {
     : minutes >= 60 ? relativeTime.format(-Math.floor(minutes / 60), 'hour')
     : minutes ? relativeTime.format(-minutes, 'minute') : 'just now';
   return <time dateTime={date.toISOString()} title={date.toLocaleString()}>{label}</time>;
+}
+
+function CommentDateLink({ time, to }: { time?: number; to: string }) {
+  if (time === undefined) return null;
+  const date = new Date(time * 1000);
+  return (
+    <Link to={to}>
+      <time dateTime={date.toISOString()} title={date.toLocaleString()}>{calendarDate.format(date)}</time>
+    </Link>
+  );
 }
 
 type RequestState<T> = { status: 'loading' | 'error' } | { status: 'ready'; data: T };
@@ -154,7 +164,7 @@ function StoryCard({ story, feed }: { story: HNItem; feed: HNFeed }) {
       <StoryTitle><Link to={path}>{title}</Link></StoryTitle>
       <StoryMetadata story={story}>
         <Link to={path}>{count} {count === 1 ? 'comment' : 'comments'}</Link>
-        <BookmarkButton id={story.id} title={title} />
+        <BookmarkButton path={`/hn/${story.id}`} title={title} />
         {source && <a href={source.href} target="_blank" rel="noopener noreferrer">{source.hostname.replace(/^www\./, '')}</a>}
       </StoryMetadata>
     </Card>
@@ -165,11 +175,10 @@ function commentHeading(item: HNItem) {
   return !item.deleted && !item.dead && item.by ? `Comment by ${item.by}` : 'Hacker News comment';
 }
 
-function HNComment({ item, depth, feed, standalone = false }: {
+function HNComment({ item, depth, feed }: {
   item: HNItem;
   depth: number;
   feed: HNView;
-  standalone?: boolean;
 }) {
   const removed = item.deleted || item.dead;
   const text = removed ? '[comment removed]' : (item.text ?? '');
@@ -181,13 +190,16 @@ function HNComment({ item, depth, feed, standalone = false }: {
       comment={{ id: item.id, username: removed ? undefined : item.by, text: plain }}
       depth={depth}
       readOnly
-      timestamp={<ItemTime time={item.time} />}
+      headerMetadata={(
+        <>
+          <CommentDateLink time={item.time} to={itemPath(item.id, feed)} />
+          <a href={hnItemURL(item.id)} target="_blank" rel="noopener noreferrer">Hacker News</a>
+        </>
+      )}
       content={<HNText text={text} />}
       metadata={(
         <Metadata>
-          {!standalone && <Link to={itemPath(item.id, feed)}>Permalink</Link>}
-          <a href={hnItemURL(item.id)} target="_blank" rel="noopener noreferrer">Hacker News</a>
-          <BookmarkButton id={item.id} title={removed || !plain ? commentHeading(item) : `${commentHeading(item)} — ${plain}`} />
+          <BookmarkButton path={`/hn/${item.id}`} title={removed || !plain ? commentHeading(item) : `${commentHeading(item)} — ${plain}`} />
           {replyCount > 0 && (
             <ReplyCount role="img" aria-label={replyLabel} title={replyLabel}>
               <LuMessageCircle aria-hidden="true" /> {replyCount}
@@ -250,7 +262,7 @@ function ItemDetail({ id, feed, onTitle }: { id: number; feed: HNView; onTitle: 
       <article>
         <StoryHeading as="h1">{title}</StoryHeading>
         {comment.parent && <Controls><Link to={itemPath(comment.parent, feed)}>Parent item</Link></Controls>}
-        <HNComment item={comment} depth={0} feed={feed} standalone />
+        <HNComment item={comment} depth={0} feed={feed} />
       </article>
     );
   }
@@ -260,7 +272,7 @@ function ItemDetail({ id, feed, onTitle }: { id: number; feed: HNView; onTitle: 
     <>
       <article>
         <StoryHeading as="h1">{title}</StoryHeading>
-        <StoryMetadata story={story}><BookmarkButton id={story.id} title={title} /></StoryMetadata>
+        <StoryMetadata story={story}><BookmarkButton path={`/hn/${story.id}`} title={title} /></StoryMetadata>
         <Controls>
           {source && (
             <ExternalLink href={source.href} target="_blank" rel="noopener noreferrer">
@@ -286,7 +298,6 @@ function ItemDetail({ id, feed, onTitle }: { id: number; feed: HNView; onTitle: 
 export default function HackerNewsPage() {
   const { itemId } = useParams<{ itemId?: string }>();
   const { search } = useLocation();
-  const { authUser, isSignedIn } = useSelectAuthUser();
   const requestedFeed = new URLSearchParams(search).get('feed');
   const feed: HNView = requestedFeed === 'bookmarks' ? 'bookmarks'
     : requestedFeed && Object.prototype.hasOwnProperty.call(feeds, requestedFeed) ? requestedFeed as HNFeed : 'top';
@@ -296,7 +307,7 @@ export default function HackerNewsPage() {
 
   return (
     <Page>
-      <Bookmarks key={isSignedIn ? authUser?.id ?? authUser?.username ?? 'account' : 'guest'} signedIn={isSignedIn}>
+      <Bookmarks kind="hn">
         {itemId ? (
           <>
             <FeedTab to={feedPath(feed)}><LuArrowLeft size={16} aria-hidden="true" /> {feed === 'bookmarks' ? 'Bookmarks' : 'Hacker News'}</FeedTab>
@@ -313,9 +324,9 @@ export default function HackerNewsPage() {
                   {feeds[key]}
                 </FeedTab>
               ))}
-              <FeedTab to={bookmarksPath} aria-current={feed === 'bookmarks' ? 'page' : undefined}>Bookmarks</FeedTab>
+              <FeedTab to={hnBookmarksPath} aria-current={feed === 'bookmarks' ? 'page' : undefined}>Bookmarks</FeedTab>
             </FeedNav>
-            {feed === 'bookmarks' ? <BookmarkList /> : <Feed key={feed} feed={feed} />}
+            {feed === 'bookmarks' ? <BookmarkList hackerNewsOnly /> : <Feed key={feed} feed={feed} />}
           </>
         )}
       </Bookmarks>

@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, NavLink } from 'react-router-dom';
 import axios from 'axios';
 import {
-  LuChevronRight, LuCompass, LuDisc3, LuFileText, LuFilm, LuHash, LuHouse,
+  LuBookmark, LuChevronRight, LuCompass, LuDisc3, LuFileText, LuFilm, LuHash, LuHouse,
   LuImages, LuLayers3, LuListTodo, LuLogIn, LuMap, LuMessageCircle,
   LuMusic2, LuNewspaper, LuOrbit, LuPanelLeftClose, LuPanelLeftOpen, LuPencilLine,
   LuShieldCheck, LuUsersRound, LuVideo, LuX,
@@ -11,7 +11,7 @@ import {
 
 import { toggleSidebar } from 'core/reducers/sidebar';
 import { useNotifications } from 'core/context/NotificationContext';
-import { LITLOOP_API_URL } from 'core/constants/urls';
+import { BOOKMARKS_PATH, LITLOOP_API_URL } from 'core/constants/urls';
 import { authHeader } from 'core/api/rest-helper';
 import useSelectAuthUser from 'core/hooks/useSelectAuthUser';
 import canManageUsernames from 'core/utils/canManageUsernames';
@@ -36,6 +36,7 @@ const exploreLinks = [
 ];
 
 const workspaceLinks = [
+  { id: 'Bookmarks', to: BOOKMARKS_PATH, label: 'Bookmarks', icon: LuBookmark },
   { id: 'WarpNode', to: '/notes', label: 'NetNode', icon: LuFileText },
   { id: 'JustDoList', to: '/todo', label: 'JustDoList', icon: LuListTodo },
   { id: 'LinkTag', to: '/linktag/all', label: 'LinkTag', icon: LuHash },

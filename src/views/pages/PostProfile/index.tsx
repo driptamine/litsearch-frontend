@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { styled } from '@linaria/react';
 import axios from 'axios';
 import { LITLOOP_API_URL } from 'core/constants/urls';
 import { authHeader } from 'core/api/rest-helper';
+import { BookmarkButton, Bookmarks } from 'views/components/Bookmarks';
 import LikeButton from 'views/components/LikeButton/LikeButton';
 import TrackRow from 'views/components/TrackRow';
 import CustomPlayerV4 from 'views/components/video-player/web/CustomPlayerV4';
@@ -25,27 +26,34 @@ const formatPostTime = (dateStr) => {
 };
 
 function PostProfile() {
-  const { postId } = useParams();
+  const { postId } = useParams<{ postId: string }>();
+  return <PostDetail key={postId} postId={postId} />;
+}
+
+function PostDetail({ postId }: { postId: string }) {
   const [post, setPost] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    const request = new AbortController();
     const fetchPost = async () => {
       setIsLoading(true);
       try {
         const res = await axios.get(`${LITLOOP_API_URL}/posts/${postId}/`, {
-          headers: authHeader()
+          headers: authHeader(), signal: request.signal,
         });
-        setPost(res.data);
+        if (!request.signal.aborted) setPost(res.data);
       } catch (err) {
+        if (request.signal.aborted) return;
         console.error('Error fetching post:', err);
         setError('Failed to load post.');
       } finally {
-        setIsLoading(false);
+        if (!request.signal.aborted) setIsLoading(false);
       }
     };
     if (postId) fetchPost();
+    return () => request.abort();
   }, [postId]);
 
   if (isLoading) return <Container><Message>Loading post...</Message></Container>;
@@ -56,6 +64,9 @@ function PostProfile() {
   const authorAvatar = author?.avatar || author?.profile_img || author?.profileImg;
   const authorName = author?.username || author?.name || 'Unknown';
   const timeStr = post.created_at || post.timestamp || post.date;
+  const postText = post.description || post.content || '';
+  const bookmarkTitle = (typeof postText === 'string' && postText.trim()) || `Post by ${authorName}`;
+  const bookmarkId = postId.replace(/^0+(?=\d)/, '');
 
   const getFullUrl = (url) => {
     if (!url) return DEFAULT_AVATAR;
@@ -77,7 +88,7 @@ function PostProfile() {
               <FeedTime>· {formatPostTime(timeStr)}</FeedTime>
             </FeedHeader>
             <FeedBody>
-              <FeedText>{post.description || post.content || ''}</FeedText>
+              <FeedText>{postText}</FeedText>
               {(post.photos?.length > 0 || post.photo_ids?.length > 0 || post.videos?.length > 0 || post.video_ids?.length > 0) && (
                 <FeedMedia>
                   {(post.photos || []).slice(0, 4).map(photo => (
@@ -91,17 +102,20 @@ function PostProfile() {
               {(post.tracks || []).map((track, i) => (
                 <TrackRow key={track.id || track.pk || i} track={track} index={i} />
               ))}
-              <FeedActions>
-                <LikeButton
-                  isLiked={post.is_liked}
-                  likesCount={post.likes_count}
-                  onClick={() => {}}
-                />
-                <Impressions count={post.impressions_count || 0} />
-                {post.photo_ids?.length > 0 && <span>📷 {post.photo_ids.length}</span>}
-                {post.video_ids?.length > 0 && <span>🎥 {post.video_ids.length}</span>}
-                {post.track_ids?.length > 0 && <span>🎵 {post.track_ids.length}</span>}
-              </FeedActions>
+              <Bookmarks kind="post">
+                <FeedActions>
+                  <LikeButton
+                    isLiked={post.is_liked}
+                    likesCount={post.likes_count}
+                    onClick={() => {}}
+                  />
+                  <Impressions count={post.impressions_count || 0} />
+                  <BookmarkButton path={`/posts/${bookmarkId}`} title={bookmarkTitle} />
+                  {post.photo_ids?.length > 0 && <span>📷 {post.photo_ids.length}</span>}
+                  {post.video_ids?.length > 0 && <span>🎥 {post.video_ids.length}</span>}
+                  {post.track_ids?.length > 0 && <span>🎵 {post.track_ids.length}</span>}
+                </FeedActions>
+              </Bookmarks>
             </FeedBody>
           </FeedMainContent>
         </FeedPost>
@@ -207,6 +221,9 @@ const FeedImage = styled.img`
 
 const FeedActions = styled.div`
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   justify-content: space-between;
   max-width: 425px;
   color: #71767b;

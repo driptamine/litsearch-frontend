@@ -9,6 +9,7 @@ import useScrollMemory from 'core/hooks/useScrollMemory';
 // CORE
 import { getState } from 'core/store';
 import { lazyImport } from 'core/utils/lazyImport';
+import { BOOKMARKS_PATH } from 'core/constants/urls';
 
 // CHAT
 const ChatList = lazyImport(() => import('views/pages/ChatV3/Left/ChatList'));
@@ -67,6 +68,7 @@ const NoteApp = lazyImport(() => import('views/pages/NoteText/NoteApp'));
 const NoteTakingApp = lazyImport(() => import('views/pages/NoteApp/NoteTakingApp'));
 const FeedPage = lazyImport(() => import('views/pages/FeedPage/FeedPage'));
 const HackerNewsPage = lazyImport(() => import('views/pages/HackerNews'));
+const BookmarksPage = lazyImport(() => import('views/pages/Bookmarks'));
 const SearchByTag = lazyImport(() => import('views/pages/SavedLinks/SearchByTag'));
 const LinkListByTag = lazyImport(() => import('views/pages/SavedLinks/LinkListByTag'));
 const LinksList = lazyImport(() => import('views/pages/SavedLinks/LinksList'));
@@ -132,6 +134,8 @@ const isMobile = window.innerWidth <= 768;
             <Route exact path="/feed/movies" component={ModalMovies} />
             <Route exact path="/feedV2" component={ModalPosts} />
             <Route exact path={['/hn', '/hn/:itemId']} component={HackerNewsPage} />
+            <Route exact path={BOOKMARKS_PATH} component={BookmarksPage} />
+            <Redirect exact from="/bookmarks" to={BOOKMARKS_PATH} />
             <Route exact path="/people" component={ModalPeople} />
             <Route exact path="/users" component={UsersPage} />
             <Route exact path="/communities" component={CommunitiesPage} />

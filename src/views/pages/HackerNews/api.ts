@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { HN_ITEM_URL_PREFIX } from 'core/constants/urls';
 
 const apiUrl = 'https://hacker-news.firebaseio.com/v0';
 
@@ -39,18 +40,12 @@ export const getStoryIds = (feed: HNFeed, signal: AbortSignal) =>
 export const getItem = (id: number, signal: AbortSignal) =>
   getJSON<HNItem | null>(`/item/${id}.json`, signal);
 
-const hnItemURLPrefix = 'https://news.ycombinator.com/item?id=';
-
-export const hnItemURL = (id: number) => `${hnItemURLPrefix}${id}`;
+export const hnItemURL = (id: number) => `${HN_ITEM_URL_PREFIX}${id}`;
 
 export function parseHNItemId(value?: string) {
   if (!value || !/^[1-9]\d*$/.test(value)) return null;
   const id = Number(value);
   return Number.isSafeInteger(id) ? id : null;
-}
-
-export function hnItemIdFromURL(url: string) {
-  return url.startsWith(hnItemURLPrefix) ? parseHNItemId(url.slice(hnItemURLPrefix.length)) : null;
 }
 
 export function storyURL(value?: string) {
