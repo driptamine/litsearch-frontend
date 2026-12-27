@@ -78,6 +78,7 @@ const ImportWatchlist = lazyImport(() => import('views/pages/ImportWatchlist'));
 const ImportRatings = lazyImport(() => import('views/pages/ImportRatings'));
 const WatchlistPage = lazyImport(() => import('views/pages/Watchlist'));
 const RatingsPage = lazyImport(() => import('views/pages/Ratings'));
+const DownloadPage = lazyImport(() => import('views/pages/Download'));
 const CreditsPage = lazyImport(() => import('views/pages/Credits'));
 const FYPPage = lazyImport(() => import('views/pages/FYP'));
 const MemePage = lazyImport(() => import('views/pages/MemePage'));
@@ -127,6 +128,8 @@ const isMobile = window.innerWidth <= 768;
             <Route exact path="/s3upload" component={MediaUploader} />
             <Route exact path="/create" component={PostCreator} />
             <Route exact path="/create_post" component={PostCreatorSection} />
+
+            <Route exact path="/download" component={DownloadPage} />
 
             {/* Feed/Browse Routes */}
             <Route exact path="/movies" component={ModalMovies} />

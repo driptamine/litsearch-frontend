@@ -13,3 +13,8 @@
     from = "/*"
     to = "/index.html"
     status = 200
+
+[[headers]]
+    for = "/download/latest.json"
+    [headers.values]
+        Cache-Control = "no-store"
