@@ -3,6 +3,7 @@ import { styled } from '@linaria/react';
 import { FaUpload, FaMusic } from 'react-icons/fa';
 import { LITLOOP_API_URL } from 'core/constants/urls';
 import { authHeader } from 'core/api/rest-helper';
+import { UploadProgress } from './UploadProgress';
 import { useMediaUpload } from './useMediaUpload';
 
 function UploadTrackModal({ onClose, onUploadComplete }) {
@@ -10,7 +11,7 @@ function UploadTrackModal({ onClose, onUploadComplete }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const dragCounter = useRef(0);
   const fileInputRef = useRef(null);
-  const { uploadFiles, isUploading, progress } = useMediaUpload();
+  const { uploadFiles, isUploading, progress, uploadState, errors } = useMediaUpload();
 
   const handleDragEnter = useCallback((e) => {
     e.preventDefault();
@@ -98,8 +99,8 @@ function UploadTrackModal({ onClose, onUploadComplete }) {
             isUploading={isUploading}
             onClick={() => fileInputRef.current?.click()}
           >
-            {isUploading ? (
-              <UploadProgress progress={progress} />
+            {isUploading || errors.length > 0 ? (
+              <UploadProgress progress={progress} state={uploadState} errors={errors} />
             ) : uploadedTracks.length > 0 ? (
               <UploadedListComponent tracks={uploadedTracks} />
             ) : (
@@ -122,16 +123,6 @@ function UploadTrackModal({ onClose, onUploadComplete }) {
     </Overlay>
   );
 }
-
-const UploadProgress = ({ progress }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', width: '100%' }}>
-    <UploadingIcon><FaUpload size={32} /></UploadingIcon>
-    <ProgressLabel>Uploading tracks... {progress}%</ProgressLabel>
-    <ProgressTrack>
-      <ProgressFill style={{ width: `${progress}%` }} />
-    </ProgressTrack>
-  </div>
-);
 
 const UploadedListComponent = ({ tracks }) => (
   <div style={{ width: '100%', maxHeight: '300px', overflowY: 'auto' }}>

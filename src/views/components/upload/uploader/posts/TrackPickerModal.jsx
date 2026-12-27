@@ -5,6 +5,7 @@ import axios from 'axios';
 import { FaUpload } from 'react-icons/fa';
 import { LITLOOP_API_URL } from 'core/constants/urls';
 import { authHeader } from 'core/api/rest-helper';
+import { UploadProgress } from './UploadProgress';
 import { useMediaUpload } from './useMediaUpload';
 
 function TrackPickerModal({ onSelect, onClose }) {
@@ -16,7 +17,7 @@ function TrackPickerModal({ onSelect, onClose }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const dragCounter = useRef(0);
   const fileInputRef = useRef(null);
-  const { uploadFiles, isUploading, progress } = useMediaUpload();
+  const { uploadFiles, isUploading, progress, uploadState, errors } = useMediaUpload();
 
   const fetchTracks = useCallback(async () => {
     if (!username) return [];
@@ -161,14 +162,7 @@ function TrackPickerModal({ onSelect, onClose }) {
               <DropText>Drop tracks to upload</DropText>
             </DropOverlay>
           )}
-          {isUploading && (
-            <ProgressSection>
-              <ProgressLabel>Uploading tracks... {progress}%</ProgressLabel>
-              <ProgressTrack>
-                <ProgressFill style={{ width: `${progress}%` }} />
-              </ProgressTrack>
-            </ProgressSection>
-          )}
+          {(isUploading || errors.length > 0) && <UploadProgress progress={progress} state={uploadState} errors={errors} />}
           {isLoading && <Message>Loading tracks...</Message>}
           {error && <Message error>{error}</Message>}
           {!isLoading && !error && !isUploading && tracks.length === 0 && (

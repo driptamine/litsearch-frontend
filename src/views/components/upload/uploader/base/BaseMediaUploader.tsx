@@ -1,18 +1,18 @@
 import React, { useState, useRef, useEffect, useImperativeHandle, forwardRef } from 'react';
 import { styled } from '@linaria/react';
-import axios from 'axios';
+import { uploadMediaFile, uploadPercent, type UploadState } from '../posts/useMediaUpload';
+import { UploadProgress } from '../posts/UploadProgress';
 import { IoIosCloseCircle } from 'react-icons/io';
-import { LITLOOP_API_URL } from 'core/constants/urls';
-import { authHeader } from 'core/api/rest-helper';
-import { extractAudioMetadata } from 'core/utils/extractAudioMetadata';
 
-const CHUNK_SIZE = 5 * 1024 * 1024;
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
 
 export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, label, droppedFiles, hideUI = false, autoUpload = false }, ref) => {
-  const [files, setFiles] = useState([]);
-  const [progressMap, setProgressMap] = useState({});
-  const [fileLinks, setFileLinks] = useState({});
+  const [files, setFiles] = useState<File[]>([]);
+  const [progressMap, setProgressMap] = useState<Record<string, number>>({});
+  const [fileLinks, setFileLinks] = useState<Record<string, string | undefined>>({});
+  const [uploadStates, setUploadStates] = useState<Record<string, UploadState>>({});
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string[]>>({});
+  const uploading = useRef(false);
   const [isUploading, setIsUploading] = useState(false);
   const [showDropZone, setShowDropZone] = useState(false);
   const dragCounter = useRef(0);
@@ -42,7 +42,7 @@ export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, labe
     }
   }, [files, autoUpload, isUploading, fileLinks, progressMap]);
 
-  const handleExternalFiles = async (fileList) => {
+  const handleExternalFiles = async (fileList: FileList | File[]) => {
     const filteredByVideo = await filterValidVideos(Array.from(fileList));
     const validFiles = filterAllowedMedia(filteredByVideo);
     setFiles(prev => [...prev, ...validFiles]);
@@ -55,10 +55,10 @@ export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, labe
     return "other";
   };
 
-  const filterValidVideos = async (fileList) => {
+  const filterValidVideos = async (fileList: File[]): Promise<File[]> => {
     const results = await Promise.all(
       fileList.map(file =>
-        new Promise((resolve) => {
+        new Promise<File | null>((resolve) => {
           if (file.type.startsWith("video/")) {
             const url = URL.createObjectURL(file);
             const video = document.createElement("video");
@@ -79,12 +79,12 @@ export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, labe
         })
       )
     );
-    return results.filter(Boolean);
+    return results.filter((file): file is File => !!file);
   };
 
-  const filterAllowedMedia = (fileList) => {
-    const accepted = [];
-    const rejected = [];
+  const filterAllowedMedia = (fileList: File[]) => {
+    const accepted: File[] = [];
+    const rejected: string[] = [];
 
     fileList.forEach(file => {
       const type = getMediaType(file.type);
@@ -103,7 +103,7 @@ export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, labe
   };
 
   const handleFileChange = async (e) => {
-    const selectedFiles = Array.from(e.target.files);
+    const selectedFiles = Array.from(e.target.files as FileList);
     const filteredByVideo = await filterValidVideos(selectedFiles);
     const validFiles = filterAllowedMedia(filteredByVideo);
     setFiles(prev => [...prev, ...validFiles]);
@@ -113,7 +113,7 @@ export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, labe
     e.preventDefault();
     dragCounter.current = 0;
     setShowDropZone(false);
-    const droppedFiles = Array.from(e.dataTransfer.files);
+    const droppedFiles = Array.from(e.dataTransfer.files as FileList);
     const filteredByVideo = await filterValidVideos(droppedFiles);
     const validFiles = filterAllowedMedia(filteredByVideo);
     setFiles(prev => [...prev, ...validFiles]);
@@ -138,113 +138,50 @@ export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, labe
   };
 
   const handleUpload = async () => {
-    if (files.length === 0) return;
+    if (!files.length || uploading.current) return;
+    uploading.current = true;
     setIsUploading(true);
-
-    const uploadSingleFile = async (file) => {
-      if (file.size > MAX_FILE_SIZE) {
-        alert(`${file.name} exceeds 100MB. Skipping.`);
-        return;
-      }
-
-      const mType = getMediaType(file.type);
-      const fileName = `${file.name}-${Date.now()}`;
-      const visualRef = { current: 0 };
-
-      const simulateInitialProgress = (target = 60, speed = 200) => {
-        return new Promise((resolve) => {
-          const step = () => {
-            if (visualRef.current < target) {
-              visualRef.current += 1;
-              setProgressMap(prev => ({ ...prev, [file.name]: visualRef.current }));
-              setTimeout(step, speed);
-            } else resolve();
-          };
-          step();
-        });
-      };
-
-      const animateProgress = (target, speed = 100) => {
-        const step = () => {
-          if (visualRef.current < target) {
-            visualRef.current += 1;
-            setProgressMap(prev => ({ ...prev, [file.name]: visualRef.current }));
-            setTimeout(step, speed);
-          }
-        };
-        step();
-      };
-
-      try {
-        const simulation = simulateInitialProgress();
-        const apiPrefix = mType === 'track' ? 'tracks' : mType === 'photo' ? 'photos' : 'videos';
-        const storagePath = '';
-
-        const audioMeta = mType === 'track' ? await extractAudioMetadata(file) : null;
-
-        const initRes = await axios.post(`${LITLOOP_API_URL}/${apiPrefix}/create_presigned_url/`, {
-          filename: fileName,
-          content_type: file.type,
-          media_type: mType,
-        }, { headers: { "Content-Type": "application/json", ...authHeader() } });
-
-        const { upload_id, key } = initRes.data;
-        const totalParts = Math.ceil(file.size / CHUNK_SIZE);
-        const parts = [];
-
-        for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
-          const start = (partNumber - 1) * CHUNK_SIZE;
-          const end = Math.min(start + CHUNK_SIZE, file.size);
-          const blob = file.slice(start, end);
-
-          const presignRes = await axios.post(`${LITLOOP_API_URL}/${apiPrefix}/get_presigned_url/`, {
-            upload_id,
-            key,
-            part_number: partNumber,
-          }, { headers: { "Content-Type": "application/json", ...authHeader() } });
-
-          const { url } = presignRes.data;
-
-          const uploadRes = await axios.put(url, blob, {
-            headers: { "Content-Type": file.type },
+    try {
+      await Promise.all(files.filter(file => !fileLinks[file.name]).map(async file => {
+        setProgressMap(prev => ({ ...prev, [file.name]: 0 }));
+        setUploadErrors(prev => ({ ...prev, [file.name]: [] }));
+        try {
+          if (file.size > MAX_FILE_SIZE) throw new Error('File exceeds 100 MiB');
+          const type = getMediaType(file.type);
+          const result = await uploadMediaFile(file, type, undefined, state => {
+            setUploadStates(prev => ({ ...prev, [file.name]: state }));
+            setProgressMap(prev => ({ ...prev, [file.name]: uploadPercent(state) }));
           });
-
-          const etag = (uploadRes.headers.etag || uploadRes.headers.ETag || "").replace(/"/g, "");
-          parts.push({ PartNumber: partNumber, ETag: etag });
-
-          const realProgress = Math.round((partNumber / totalParts) * 40) + 60;
-          animateProgress(realProgress);
+          setFileLinks(prev => ({ ...prev, [file.name]: result.location }));
+          onUploadComplete?.(result.id, type, {
+            name: result.name || result.resource?.name || result.resource?.title || file.name,
+            artist: result.artist || result.resource?.artist || '',
+            duration: result.duration || result.resource?.duration || 0,
+          });
+        } catch {
+          setUploadStates(prev => ({ ...prev, [file.name]: {
+            loaded: prev[file.name]?.loaded || 0, total: file.size, filename: file.name, phase: 'error',
+          }}));
+          setUploadErrors(prev => ({ ...prev, [file.name]: [file.size > MAX_FILE_SIZE ? `${file.name} exceeds 100 MiB` : file.name] }));
         }
-
-        await simulation;
-
-        const completeRes = await axios.post(`${LITLOOP_API_URL}/${apiPrefix}/complete_upload/`, {
-          upload_id,
-          key,
-          parts,
-          media_type: mType,
-          ...(audioMeta ? { name: audioMeta.title, artist: audioMeta.artist, duration: audioMeta.duration } : {}),
-        }, { headers: { "Content-Type": "application/json", ...authHeader() } });
-
-        const { id, location, resource } = completeRes.data;
-        setFileLinks(prev => ({ ...prev, [file.name]: location }));
-        onUploadComplete?.(id, getMediaType(file.type), {
-          name: audioMeta?.title || resource?.name || resource?.title || file.name,
-          artist: audioMeta?.artist || resource?.artist || '',
-          duration: audioMeta?.duration || resource?.duration || 0,
-        });
-
-      } catch (err) {
-        console.error(`Upload failed for ${file.name}:`, err);
-        alert(`Upload failed for ${file.name}`);
-      }
-    };
-
-    await Promise.all(files.map(file => uploadSingleFile(file)));
-    setIsUploading(false);
+      }));
+    } finally {
+      uploading.current = false;
+      setIsUploading(false);
+    }
   };
 
   const handleRemoveFile = (fileName) => {
+    setUploadStates(prev => {
+      const next = { ...prev };
+      delete next[fileName];
+      return next;
+    });
+    setUploadErrors(prev => {
+      const next = { ...prev };
+      delete next[fileName];
+      return next;
+    });
     setFiles(prev => prev.filter(file => file.name !== fileName));
     setProgressMap(prev => {
       const newMap = { ...prev };
@@ -307,12 +244,13 @@ export const BaseMediaUploader = forwardRef(({ mediaType, onUploadComplete, labe
           <div key={file.name} style={{ marginBottom: "16px", marginLeft: "16px" }}>
             <p>
               <button>{file.name}</button>{" "}
-              <button onClick={() => handleRemoveFile(file.name)} style={{ cursor: 'pointer', marginTop: "8px" }}>
+              <button disabled={isUploading} onClick={() => handleRemoveFile(file.name)} style={{ cursor: 'pointer', marginTop: "8px" }}>
                 <IoIosCloseCircle size={15} />
               </button>
             </p>
-            <progress value={progressMap[file.name] || 0} max="100" style={{ width: "100%" }} />
-            <div>{progressMap[file.name] || 0}%</div>
+            <UploadProgress progress={progressMap[file.name] || 0}
+              state={uploadStates[file.name] || { loaded: 0, total: file.size, filename: file.name, phase: 'preparing' }}
+              errors={uploadErrors[file.name]} />
             {fileLinks[file.name] && (
               <>
                 {renderMediaPreview(file.name, fileLinks[file.name], file.type)}
