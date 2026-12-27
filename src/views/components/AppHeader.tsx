@@ -285,7 +285,8 @@ const StyledAppBar = styled.div`
   inset-inline-start: var(--litloop-sidebar-width, 0px);
   inset-inline-end: 0;
   height: 60px;
-  z-index: 3;
+  /* Keep the profile menu above sticky chat tabs (50), below modal overlays (1000+). */
+  z-index: 100;
   position: ${({ isChatListPage }) => (isChatListPage ? 'relative' : 'fixed')};
   background-color: var(--navBg);
   border-bottom: var(--navBorderColor);
