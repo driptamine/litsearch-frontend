@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { FaAndroid } from 'react-icons/fa';
 import { styled } from '@linaria/react';
 import useDocumentTitle from 'views/components/useDocumentTitle';
 
 type Release = { tag: string; url: string; size: number; sha256: string };
 
 export default function DownloadPage() {
-  useDocumentTitle('Скачать LitLoop для Android');
+  useDocumentTitle('Download APK — LitLoop');
   const [release, setRelease] = useState<Release>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
@@ -28,18 +29,17 @@ export default function DownloadPage() {
   }, [attempt]);
   return <Page>
     <Card>
-      <Icon src="/purple-tiny-favicon.png" alt="" />
-      <h1>LitLoop для Android</h1>
-      <p>Посты, музыка и общение — в одном приложении.</p>
+      <Icons><Icon src="/purple-tiny-favicon.png" alt="LitLoop" /><FaAndroid size={44} color="#3ddc84" role="img" aria-label="Android" /></Icons>
+      <h1>Download APK</h1>
       {release ? <>
-        <Download href={release.url} download="LitLoop-Android.apk">Скачать APK</Download>
-        <Meta>Сборка {release.tag.split('-')[1]} · {(release.size / 1048576).toFixed(1)} МБ</Meta>
-        <details><summary>Контрольная сумма SHA-256</summary><Digest>{release.sha256}</Digest></details>
+        <Download href={release.url} download="LitLoop-Android.apk">Download APK</Download>
+        <Meta>Build {release.tag.split('-')[1]} · {(release.size / 1048576).toFixed(1)} MiB</Meta>
+        <details><summary>SHA-256 checksum</summary><Digest>{release.sha256}</Digest></details>
       </> : failed ? <>
-        <p role="alert">Не удалось загрузить информацию об APK.</p>
-        <Retry onClick={() => retry(value => value + 1)}>Попробовать снова</Retry>
-      </> : <p role="status">Проверяем последнюю сборку…</p>}
-      <Hint>Откройте скачанный файл на Android. Если система попросит, разрешите установку из браузера.</Hint>
+        <p role="alert">Could not load the APK information.</p>
+        <Retry onClick={() => retry(value => value + 1)}>Try again</Retry>
+      </> : <p role="status">Checking the latest build…</p>}
+      <Hint>Open the downloaded file on your Android device. If prompted, allow installation from your browser.</Hint>
     </Card>
   </Page>;
 }
@@ -53,6 +53,7 @@ const Card = styled.section`
   text-align: center; h1 { font-size: 28px; margin: 16px 0; } p { line-height: 1.6; color: #c9c4d2; }
   details { margin-top: 24px; color: #c9c4d2; font-size: 12px; } summary { cursor: pointer; }
 `;
+const Icons = styled.div`display: flex; align-items: center; justify-content: center; gap: 18px;`;
 const Icon = styled.img`width: 64px; height: 64px; object-fit: contain;`;
 const Download = styled.a`
   display: block; margin-top: 28px; padding: 16px 24px; border-radius: 24px;
